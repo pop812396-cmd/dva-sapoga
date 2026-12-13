@@ -74,10 +74,24 @@ body:not(.play) #mu{display:none}
 #toast:empty{padding:0}
 #net{position:fixed;top:26px;left:50%;transform:translateX(-50%);z-index:3;padding:4px 10px;background:#000c;color:#ffb35c;font-size:13px;white-space:nowrap;pointer-events:none}
 #net:empty{display:none}
+#lb{position:fixed;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:8px;padding:10px;box-sizing:border-box;overflow:auto;background:#1b1530;text-align:center}
+#lb[hidden],body:not(.play) #ex{display:none}
+#lbc{font-size:44px;font-weight:bold;letter-spacing:8px;color:#e8a33d;user-select:text;-webkit-user-select:text;line-height:1}
+#lbb{display:flex;gap:24px}
+#lbb div{width:120px;padding:6px;border:3px solid #fff3d655;font-size:13px}
+#lbb div.ok{border-color:#8fe08f;color:#8fe08f}
+#lbb canvas{position:static;display:block;width:64px;height:64px;margin:0 auto;background:none}
+#lb button{font:bold 17px monospace;padding:10px;width:260px;border:3px solid #fff3d6;background:#3a2c63;color:#fff3d6}
+#lb #rd{background:#e8a33d;color:#2b1a05}
+#lb button:disabled{opacity:.4}
+#lbs{color:#ffb35c;font-size:14px;min-height:18px}
+@media(max-height:460px){#lbc{font-size:32px}#lbb canvas{width:44px;height:44px}#lb{gap:5px}#lb button{padding:6px}}
+#ex{position:fixed;top:6px;right:96px;z-index:3;min-width:36px;height:36px;border:3px solid #fff3d6;background:#3a2c63cc;color:#fff3d6;font:18px monospace;padding:0 4px}
 </style></head><body>
 <div id="wrap">
 <canvas id="c" width="320" height="176"></canvas>
 <button id="mu">♪</button>
+<button id="ex" aria-label="Выйти">⌂</button>
 <button id="cb" aria-label="Чат">💬</button>
 <div id="toast"></div>
 <div id="net"></div>
@@ -97,6 +111,14 @@ body:not(.play) #mu{display:none}
 <button id="bl">Выбор уровня</button>
 <div id="msg"></div>
 </div>
+<div id="lb" hidden>
+<div>Код комнаты</div><div id="lbc"></div>
+<div id="lbb"><div id="p0"><canvas width="16" height="16"></canvas><span></span></div><div id="p1"><canvas width="16" height="16"></canvas><span></span></div></div>
+<div id="lbs"></div>
+<button id="rd">Готово</button>
+<button id="lbl">Выбор уровня</button>
+<button id="lbx">Выйти из комнаты</button>
+</div>
 <div id="ls" hidden>
 <div id="lsh"><button id="lsb" aria-label="Назад">◀</button><div><h2>Выбор уровня</h2><span id="lsp"></span><div id="lsbar"><i></i></div></div></div>
 <div id="lsg"></div>
@@ -104,8 +126,9 @@ body:not(.play) #mu{display:none}
 </div>
 <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script>
-const T=16,cv=document.getElementById('c'),g=cv.getContext('2d');
-const $=id=>document.getElementById(id),msg=t=>$('msg').textContent=t;
+const T=16,cv=document.getElementById('c'),gMain=cv.getContext('2d');
+let g=gMain;
+const $=id=>document.getElementById(id),msg=t=>{$('msg').textContent=t;$('lbs').textContent=t};
 // ---------- Уровни собираются из кусочков. # земля, I лёд, ^ шипы, D ворота, d ворота от рычага друга, l рычаг для друга, B кнопка, P пружина, X ящик, S/T старт, E флаг, H дом
 const SG={
 s:['.......','.......','.......','.......','.S.....','#######'],
@@ -813,7 +836,7 @@ function lvIntro(i){return t=>{const ti=LV[i].th,u=Math.min(1,t/3),bob=Math.abs(
 // ---------- Цикл
 let last=0,acc=0;
 let fk='';
-function fit(){if(document.activeElement&&document.activeElement.id=='say')return;const pl=!!m,k=pl+'|'+innerWidth+'|'+innerHeight;if(k==fk)return;fk=k;const w=$('wrap');
+function fit(){if(document.activeElement&&document.activeElement.id=='say'&&fk.split('|')[1]==innerWidth)return;const pl=!!m,k=pl+'|'+innerWidth+'|'+innerHeight;if(k==fk)return;fk=k;const w=$('wrap');
  if(pl&&innerHeight>innerWidth)w.style.cssText=`left:0;top:0;right:auto;bottom:auto;width:${innerHeight}px;height:${innerWidth}px;transform-origin:0 0;transform:translateX(${innerWidth}px) rotate(90deg)`;else w.style.cssText=''}
 function loop(ts){document.body.classList.toggle('hud',!!m&&!cs);document.body.classList.toggle('play',!!m);fit();const dt=Math.min(ts-last,100);last=ts;if(cs){cs.t+=dt/1000;acc=0;if(cs.t>=cs.d){const dn=cs.done;cs=null;dn&&dn()}else{cs.f(cs.t);requestAnimationFrame(loop);return}}acc+=dt;let n=0;while(acc>16.67&&n++<4){if(m)update();acc-=16.67}if(n>=4)acc=0;if(m)draw();requestAnimationFrame(loop)}
 requestAnimationFrame(loop);
@@ -828,31 +851,64 @@ addEventListener('keydown',e=>{if(e.target.id=='say')return;
  if(km[e.key]){keys[km[e.key]]=1;e.preventDefault()}});
 addEventListener('keyup',e=>{if(km[e.key])keys[km[e.key]]=0});
 // ---------- Онлайн (PeerJS, соединение напрямую по коду комнаты)
-function begin(){$('menu').hidden=true;document.body.classList.add('net');try{document.documentElement.requestFullscreen().then(()=>screen.orientation.lock('landscape')).catch(()=>{})}catch(x){}lap=0;sw=Array(N+1).fill(0);other={lv:-1,x:0,y:0,f:1,h:0};const s=solo&&startLv!=null?Math.min(startLv,PG.u):Math.min(PG.r,PG.u,N-1);load(s)}
+function begin(at,n){$('menu').hidden=true;$('lb').hidden=true;$('ls').hidden=true;document.body.classList.add('net');
+ lap=n||0;sw=Array(N+1).fill(0);other={lv:-1,x:0,y:0,f:1,h:0};cs=null;keys.l=keys.r=keys.j=0;
+ const i=at!=null?at:solo&&startLv!=null?startLv:PG.r;load(Math.max(0,Math.min(i,PG.u,N-1)))}
+// ---------- Лобби
+let ready=false,fReady=false,sel=null,fIn=null,fLap=0;
+function goFull(){const lock=()=>{try{screen.orientation.lock('landscape').catch(()=>{})}catch(x){}};
+ try{if(document.fullscreenElement)lock();else document.documentElement.requestFullscreen({navigationUI:'hide'}).then(lock).catch(()=>{})}catch(x){}}
+const post=d=>{if(alive())conn.send(d)};
+const startAt=()=>Math.max(0,Math.min(sel!=null?sel:PG.r,PG.u,N-1));
+function lobby(){if($('lb').hidden)return;const on=alive();$('lbc').textContent=rid||'';
+ [[role,ready,'Вы',1],[role=='A'?'B':'A',fReady||(on&&fIn!=null),'Друг',on]].sort((a,b)=>a[0]<b[0]?-1:1).forEach(([r,ok,who,here],k)=>{
+  const box=$('p'+k),q=box.firstElementChild.getContext('2d');q.clearRect(0,0,16,16);
+  const keep=g;g=q;boot(3,2,r=='A'?1:-1,r=='A'?LC:RC,CR);g=keep;
+  box.firstElementChild.style.opacity=here?1:.25;box.classList.toggle('ok',!!(here&&ok));
+  box.lastElementChild.textContent=who+': '+(!here?'ждём':fIn!=null&&who=='Друг'?'играет':ok?'готов ✓':'не готов')});
+ $('rd').disabled=!on;$('lbl').disabled=!on||fIn!=null;$('rd').textContent=ready?'Отменить готовность':'Готово';
+ $('lbl').textContent=on?'Уровень '+(startAt()+1)+'. '+hide(LV[startAt()].n):'Выбор уровня';
+ if(on)$('lbs').textContent=fIn!=null?'Друг уже играет. Нажмите «Готово», чтобы зайти.':ready?'Ждём друга...':'Нажмите «Готово», когда будете готовы.'}
+function showLobby(){m=null;cs=null;keys.l=keys.r=keys.j=0;ready=fReady=false;chatOpen(false);netNote('');$('menu').hidden=true;$('lb').hidden=false;lobby()}
+function tryStart(){if(role!='A'||!ready||!fReady||!alive()||m)return;const i=startAt(),n=Math.max(lap,fLap)+1;post({go:{i,n}});PG.r=i;pgSave();begin(i,n)}
+function leaveRoom(){const old=peer;peer=null;conn=null;pend=null;friend=null;rid=null;if(old)old.destroy();chatReset();netNote('');m=null;cs=null;$('lb').hidden=true;$('menu').hidden=false;msg('');goPort()}
+$('rd').onclick=()=>{goFull();if(!alive())return;if(fIn!=null){begin(fIn,fLap);return}ready=!ready;post({rd:ready,at:startAt()});lobby();tryStart()};
+$('lbx').onclick=leaveRoom;
+$('lbl').onclick=()=>{lsBuild();$('ls').hidden=false;lsPick(startAt());const c=document.querySelector('.cd.sel');if(c)c.scrollIntoView({block:'center'})};
+let exT;
+$('ex').onclick=()=>{const b=$('ex');if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Выйти?';exT=setTimeout(()=>{delete b.dataset.sure;b.textContent='⌂'},2500);return}
+ clearTimeout(exT);delete b.dataset.sure;b.textContent='⌂';
+ if(solo){m=null;cs=null;chatReset();$('menu').hidden=false;msg('');goPort();return}
+ post({exit:lap});fIn=null;showLobby()};
+$('wrap').addEventListener('pointerup',()=>{if(m&&!document.fullscreenElement&&document.activeElement.id!='say')goFull()});
 let rid=null,friend=null,pend=null,pendT=0,lastRx=0,reused=false;
 const alive=()=>!!(conn&&conn.open);
 function netNote(t){$('net').textContent=t}
-function lost(c){if(c!==conn)return;conn=null;other={...other,lv:-1,h:0};if(m)netNote('Связь прервалась, переподключаюсь...');else msg('Связь прервалась, переподключаюсь...')}
+function lost(c){if(c!==conn)return;conn=null;other={...other,lv:-1,h:0};fReady=ready=false;fIn=null;if(m)netNote('Связь прервалась, переподключаюсь...');else{msg('Связь прервалась, переподключаюсь...');lobby()}}
 function link(c){
  c.on('open',()=>c.send({hi:myId,lap}));
  c.on('data',d=>{if(!d)return;
   if(d.hi){if(friend&&d.hi!=friend&&alive()){c.close();return}
    const old=conn;conn=c;friend=d.hi;pend=null;lastRx=Date.now();if(old&&old!==c)old.close();netNote('');
-   if(m)lap=Math.max(lap,d.lap|0);else{pgLoad([myId,d.hi].sort().join('-'));msg('Подключились, сверяем сохранение...')}
-   c.send({pg:{u:PG.u,r:PG.r,f:PG.f}});return}
+   if(m)lap=Math.max(lap,d.lap|0);else{pgLoad([myId,d.hi].sort().join('-'));ready=fReady=false;fIn=null}
+   c.send({pg:{u:PG.u,r:PG.r,f:PG.f},g:m?lv:null,lap});return}
   if(c!==conn)return;lastRx=Date.now();
   if(d.ping)return;
-  if(d.pg){if(m)return;const o=d.pg;PG.u=Math.min(PG.u,o.u|0);PG.r=Math.min(PG.r,o.r|0,PG.u);PG.f=PG.f&&o.f?1:0;pgSave();begin();return}
+  if(d.pg){if(m)return;const o=d.pg;PG.u=Math.min(PG.u,o.u|0);PG.r=Math.min(PG.r,o.r|0,PG.u);PG.f=PG.f&&o.f?1:0;pgSave();fIn=d.g;fLap=d.lap|0;lobby();return}
+  if(d.rd!=null){fReady=d.rd&&d.at==startAt();lobby();tryStart();return}
+  if(d.sel!=null){sel=d.sel<0?null:d.sel;ready=fReady=false;lobby();return}
+  if(d.go){if(!m){PG.r=d.go.i;pgSave();begin(d.go.i,d.go.n)}return}
+  if(d.exit!=null){fIn=null;fLap=d.exit;if(m&&d.exit>=lap){showLobby();msg('Друг вышел в лобби.')}else{fReady=false;lobby()}return}
   if(d.chat!=null){chatAdd('Друг',String(d.chat).slice(0,120));return}
   other=d});
  c.on('close',()=>lost(c));c.on('error',()=>lost(c))}
 const newCode=()=>String(1000+Math.floor(Math.random()*9000));
 function mk(){if(typeof Peer=='undefined'){msg('Не загрузилась библиотека онлайна. Проверьте интернет.');return null}
  const host=role=='A',p=host?new Peer('twoboots-'+rid):new Peer();
- p.on('open',()=>{if(p!==peer)return;if(host){reused=true;if(!m)msg('Код комнаты: '+rid+'. Скажите его другу.')}else dial()});
+ p.on('open',()=>{if(p!==peer)return;if(host){reused=true;if(!m&&!alive()){msg('Скажите этот код другу.');lobby()}}else dial()});
  if(host)p.on('connection',link);
  p.on('error',e=>{if(p!==peer)return;
-  if(e.type=='unavailable-id'){if(!reused)rid=newCode();if(!m)msg('Открываю комнату...')}
+  if(e.type=='unavailable-id'){if(!reused){rid=newCode();lobby()}if(!m)msg('Открываю комнату...')}
   else if(e.type=='peer-unavailable'){pend=null;if(!m)msg('Комната не найдена. Проверьте код, пробую ещё раз...')}
   else if(!m)msg('Нет связи ('+e.type+'), пробую снова...')});
  return p}
@@ -868,7 +924,7 @@ function keep(){if(solo||!rid||!peer)return;
 setInterval(keep,2000);
 document.addEventListener('visibilitychange',()=>{keys.l=keys.r=keys.j=0;if(!document.hidden){lastRx=Date.now();keep()}});
 addEventListener('online',keep);addEventListener('pageshow',keep);
-function start(r,code){const old=peer;peer=null;conn=null;pend=null;friend=null;if(old)old.destroy();role=r;solo=false;rid=code;peer=mk();return peer}
+function start(r,code){const old=peer;peer=null;conn=null;pend=null;friend=null;if(old)old.destroy();role=r;solo=false;rid=code;sel=null;fIn=null;lap=fLap=0;peer=mk();if(peer){showLobby();document.body.classList.add('net')}return peer}
 $('bh').onclick=()=>{let code=null;try{const o=JSON.parse(localStorage.getItem('twoboots_room'));if(o&&Date.now()-o.t<600000)code=o.c}catch(x){}
  reused=!!code;if(start('A',code||newCode()))msg('Открываю комнату...')};
 $('bj').onclick=()=>{const code=$('code').value.trim();if(code.length<4)return msg('Введите 4 цифры кода.');
@@ -913,7 +969,8 @@ function lsBuild(){const root=$('lsg'),D=doneSet(),cur=PG.f?-1:PG.u,ws=LV.map(l=
 function setStart(){const b=$('bl');b.textContent=startLv==null?'Выбор уровня':'Старт: '+(startLv+1)+'. '+hide(LV[startLv].n);b.classList.toggle('pick',startLv!=null);msg(startLv==null?'':'Начнём с уровня '+(startLv+1)+'.')}
 $('bl').onclick=()=>{pgLoad('solo');lsBuild();$('ls').hidden=false;lsPick(startLv!=null&&startLv<=PG.u?startLv:PG.f?0:PG.u);const c=document.querySelector('.cd.sel');if(c)c.scrollIntoView({block:'center'})};
 $('lsb').onclick=()=>{$('ls').hidden=true};
-$('lsok').onclick=()=>{startLv=selI;$('ls').hidden=true;setStart()};
-$('lsc').onclick=()=>{startLv=null;$('ls').hidden=true;setStart()};
-$('bs').onclick=()=>{if(peer)peer.destroy();peer=null;conn=null;rid=null;role='A';solo=true;pgLoad('solo');begin()};
+function pick(i){$('ls').hidden=true;if($('lb').hidden){startLv=i;setStart();return}sel=i;ready=fReady=false;post({sel:i==null?-1:i});lobby()}
+$('lsok').onclick=()=>pick(selI);
+$('lsc').onclick=()=>pick(null);
+$('bs').onclick=()=>{goFull();if(peer)peer.destroy();peer=null;conn=null;rid=null;role='A';solo=true;pgLoad('solo');begin()};
 </script></body></html>
