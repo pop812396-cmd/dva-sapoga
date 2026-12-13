@@ -282,7 +282,7 @@ let tq={},dead=0,fin=0,bx0=[],cr={},cp=null,cpc=null,en=[],lap=0,rem=0,sw=[],mut
 let other={lv:-1,x:0,y:0,f:1,h:0};
 const keys={l:0,r:0,j:0};
 function load(i){
- lv=i;const d=LV[i];bt0=tick+120;mybh=0;bdie=0;bsk=-1;bhurt=0;bprev=0;bfz=null;tq={};let qk=0;lvT=LV[i].th;dead=0;fin=0;cr={};fx=[];cp=null;cpc=null;en=[];m=d.m.map(r=>r.split(''));bx=[];pt=[];sp=[24,148];
+ win=null;buf=[];lv=i;const d=LV[i];bt0=tick+120;mybh=0;bdie=0;bsk=-1;bhurt=0;bprev=0;bfz=null;tq={};let qk=0;lvT=LV[i].th;dead=0;fin=0;cr={};fx=[];cp=null;cpc=null;en=[];m=d.m.map(r=>r.split(''));bx=[];pt=[];sp=[24,148];
  pl=(d.pl||[]).map(p=>({...p,d:1,h:8,dx:0}));
  for(let r=0;r<11;r++)for(let c=0;c<m[0].length;c++){const ch=m[r][c];
   if(ch==(role=='A'?'S':'T'))sp=[c*T+3,r*T+4];
@@ -310,7 +310,30 @@ const sameL=()=>(other.lap|0)==lap;
 // ---------- Логика босса. Всё считается от таймера уровня, поэтому у обоих игроков Лис ведёт себя одинаково
 const bHits=()=>mybh+((!solo&&other.lv==lv&&sameL())?(other.bh|0):0);
 const bdy=()=>Math.min(160-BHT,bfz.y+(tick-bdie)*2.5);
-function sendNow(){if(conn&&conn.open)conn.send({lv,x:P.x,y:P.y,f:P.f,h:0,s:sw,lap,bh:mybh})}
+function pos(h){if(!alive())return;const dc=conn.dataChannel;if(dc&&dc.bufferedAmount>4000&&!h)return;
+ conn.send({lv,x:P.x,y:P.y,f:P.f,h,s:sw,lap,bh:mybh,w:win?1:0,k:performance.now()})}
+function sendNow(){pos(0)}
+let buf=[],off=0,win=null,iris=0;
+function netPush(d){if(d.k==null)return;const o=d.k-performance.now(),l=buf[buf.length-1];
+ if(!l||l.lv!=d.lv||l.lap!=d.lap||Math.abs(o-off)>1000){buf=[];off=o}else off+=(o-off)*(o>off?.3:.01);
+ buf.push(d);if(buf.length>40)buf.shift()}
+// друга показываем с задержкой 100 мс и плавно ведём между полученными точками
+function rpos(){const n=buf.length;if(!n)return other;const t=performance.now()+off-100;
+ let i=n-1;while(i>0&&buf[i].k>t)i--;const a=buf[i],b=buf[i+1];
+ if(b){if(Math.abs(b.x-a.x)>48||Math.abs(b.y-a.y)>48)return b;const q=Math.max(0,Math.min(1,(t-a.k)/(b.k-a.k||1)));return{x:a.x+(b.x-a.x)*q,y:a.y+(b.y-a.y)*q,f:a.f}}
+ const z=buf[i-1];if(!z||t<=a.k||Math.abs(a.x-z.x)>48)return a;const q=Math.min(60,t-a.k)/(a.k-z.k||1);return{x:a.x+(a.x-z.x)*q,y:a.y,f:a.f}}
+// ---------- Победа и переход
+function startWin(next){if(win)return;win={t:0,next};dead=0;keys.l=keys.r=keys.j=0;
+ bst(LV[lv].n);PG.r=next;PG.u=Math.max(PG.u,next);pgSave();beep(523,.12);pos(1)}
+function winStep(){const t=++win.t;if(t==9)beep(659,.12);if(t==18)beep(880,.3);
+ if(t<60&&t%5==0)dust(P.x+5,P.y-8,7,['#ffd23f','#ff6b8b','#7fd8ff','#8fe08f'][(t/5)%4]);
+ if(t%2==0)pos(1);if(t>=100){const n=win.next;load(n);iris=1}}
+const hopY=k=>win?-Math.abs(Math.sin(win.t*.16+k))*12*Math.max(0,1-win.t/80):0;
+function hole(x,y,r){g.fillStyle='#0b0716';g.beginPath();g.rect(0,0,cv.width,cv.height);g.arc(x,y,Math.max(0,r),0,Math.PI*2,true);g.fill()}
+function winFx(cx){const t=win.t,u=Math.min(1,t/24),e=1-Math.pow(1-u,3),y=-20+78*e;
+ g.save();g.globalAlpha=Math.min(1,t/15)*.85;g.fillStyle='#1b1530';g.fillRect(0,y-18,cv.width,36);g.globalAlpha=1;
+ g.textAlign='center';g.font='bold 18px monospace';txt('Уровень пройден!',cv.width/2,y+6,'#ffd23f');g.restore();
+ if(t>64){const q=(t-64)/32;hole(P.x+5-cx,P.y+6,380*Math.pow(Math.max(0,1-q),2))}}
 function bossSt(){const b=tick-bt0;
  if(b<0)return{k:0,u:-1,x:BL,y:160-BHT,s:'throw',dir:1,vul:0,leth:1,zx:BRR};
  const k=Math.floor(b/BC),u=b-k*BC,a=k%2?BRR:BL,z=k%2?BL:BRR,d=z>a?1:-1;
@@ -350,6 +373,7 @@ function stepEn(){for(const e of en){if(!e.al)continue;
   else{const nx=e.x+(e.t=='r'?.9:.45)*e.d,f2=e.d>0?nx+e.w:nx;if(hitT(f2,e.y,1,e.h-1)||!hitT(f2,e.y+e.h,1,2)||nx<0)e.d*=-1;else e.x=nx}}}
 function update(){
  tick++;fxStep();
+ if(win){winStep();return}
  if(LV[lv].boss){if(!bdie&&bHits()>=BHP){bdie=tick;bfz=bossSt();beep(180,.5)}
   if(bdie){if((tick-bdie)%5==0)dust(bfz.x+14,bdy()+10,6,['#ffd23f','#8a6ad0','#fff'][(tick>>2)%3]);
    if(tick-bdie>170&&!cs){bst(LV[lv].n);beep(988,.4);cs={t:0,d:42,f:ending,done:endDone}}}}
@@ -388,11 +412,12 @@ function update(){
  if(onL&&!P.wasL){beep(660);sw[lv]=sw[lv]?0:1}P.wasL=onL;
  if(tl=='C'){const c3=Math.floor((P.x+5)/T),r3=Math.floor((P.y+6)/T);if(!cpc||cpc[0]!=c3||cpc[1]!=r3){cpc=[c3,r3];cp=[c3*T+3,r3*T+4];beep(760,.12);dust(c3*T+8,r3*T+4,8,'#6f6')}}
  const atE=tl=='E'||tl=='H';P.atE=atE;
- if(sameL()&&other.lv>lv){load(other.lv);return}
+ if(sameL()&&other.lv>lv){startWin(other.lv);return}
+ if(!solo&&lv<N-1&&other.w&&other.lv==lv&&sameL()){startWin(lv+1);return}
  if(atE&&(solo||(other.h&&(other.lv==lv&&sameL())))){
-  if(lv<N-1){beep(880,.2);bst(LV[lv].n);load(lv+1);PG.r=lv;PG.u=Math.max(PG.u,lv);pgSave()}
+  if(lv<N-1){startWin(lv+1);return}
   else if(!cs){beep(988,.4);cs={t:0,d:21,f:ending,done:endDone}}}
- if(conn&&conn.open&&tick%3==0)conn.send({lv,x:P.x,y:P.y,f:P.f,h:atE?1:0,s:sw,lap,bh:mybh});
+ if(tick%2==0)pos(atE?1:0);
 }
 // ---------- Рисование
 // ---------- Цвета, темы, текстуры (всё рисуется в код, картинки не нужны)
@@ -611,8 +636,8 @@ function draw(){
  if(LV[lv].boss)drawBoss(t);
  for(const b of bx)g.drawImage(X.box,Math.round(b.x),Math.round(b.y));
  const mine=role=='A'?LC:RC,theirs=role=='A'?RC:LC;
- if((other.lv==lv&&sameL()))boot(other.x,other.y-1,other.f,theirs,CR,1);
- if(dead){g.save();g.translate(P.x+5,P.y+6);g.rotate((42-dead)*.35*P.f);boot(-5,-6,P.f,mine,CR,1);g.restore()}else boot(P.x,P.y-1+((keys.r!=keys.l&&P.gr&&(tick>>2&1))?-1:0),P.f,mine,CR);
+ if((other.lv==lv&&sameL())){const q=rpos();boot(q.x,q.y-1+hopY(1.6),q.f,theirs,CR,1)}
+ if(dead){g.save();g.translate(P.x+5,P.y+6);g.rotate((42-dead)*.35*P.f);boot(-5,-6,P.f,mine,CR,1);g.restore()}else boot(P.x,P.y-1+hopY(0)+((keys.r!=keys.l&&P.gr&&(tick>>2&1))?-1:0),P.f,mine,CR);
  for(const p of fx){g.globalAlpha=Math.min(1,p.l/10);rc(p.c,p.x,p.y,2,2)}g.globalAlpha=1;
  g.restore();
  if(LV[lv].dk){const gx=P.x+5-cx,gy=P.y+6,gd=g.createRadialGradient(gx,gy,16,gx,gy,72);gd.addColorStop(0,'rgba(5,3,12,0)');gd.addColorStop(1,'rgba(5,3,12,.97)');g.fillStyle=gd;g.fillRect(0,0,320,176)}
@@ -620,10 +645,11 @@ function draw(){
  rc(mine,4,3,6,6);txt((role=='A'?'Левый сапог':'Правый сапог')+' · '+(lv+1)+'. '+hide(LV[lv].n),14,10);
  if(!solo&&other.lv<0)txt('друг: ждём',4,172,'#ffb35c');
  rc('#ffffff33',4,15,270,3);if(!LV[lv].boss)rc('#ffd23f',137,13,3,7);
- rc(mine,4+P.x/WW*264,14,5,5);if((other.lv==lv&&sameL()))rc(theirs,4+other.x/WW*264,14,5,5);
+ rc(mine,4+P.x/WW*264,14,5,5);if((other.lv==lv&&sameL()))rc(theirs,4+rpos().x/WW*264,14,5,5);
  if(LV[lv].boss){const hh=Math.min(BHP,bHits()),x0=88;g.font='bold 8px monospace';txt('???',58,31,'#ffb35c');
   for(let i=0;i<BHP;i++){const on=i<BHP-hh;rc('#000a',x0+i*18-1,24,17,9);rc(on?'#e0402a':'#3a1a22',x0+i*18,25,15,7);if(on)rc('#ff8a6a',x0+i*18,25,15,2)}}
  {const fa=dead?(dead<14?1-dead/14:0):fin/14;if(dead>14)dimK(.2*(dead-14)/28,'#a00000');if(fa>0)fadeK(fa)}
+ if(win)winFx(cx);
  if(P.atE&&!solo&&!(other.h&&(other.lv==lv&&sameL()))){g.font='bold 10px monospace';const z='Ждём друга у выхода...',w=g.measureText(z).width;rc('#000b',(320-w)/2-6,152,w+12,16);txt(z,(320-w)/2,164,'#ffd23f')}
 }
 // ---------- Истории, звук
@@ -838,7 +864,12 @@ let last=0,acc=0;
 let fk='';
 function fit(){if(document.activeElement&&document.activeElement.id=='say'&&fk.split('|')[1]==innerWidth)return;const pl=!!m,k=pl+'|'+innerWidth+'|'+innerHeight;if(k==fk)return;fk=k;const w=$('wrap');
  if(pl&&innerHeight>innerWidth)w.style.cssText=`left:0;top:0;right:auto;bottom:auto;width:${innerHeight}px;height:${innerWidth}px;transform-origin:0 0;transform:translateX(${innerWidth}px) rotate(90deg)`;else w.style.cssText=''}
-function loop(ts){document.body.classList.toggle('hud',!!m&&!cs);document.body.classList.toggle('play',!!m);fit();const dt=Math.min(ts-last,100);last=ts;if(cs){cs.t+=dt/1000;acc=0;if(cs.t>=cs.d){const dn=cs.done;cs=null;dn&&dn()}else{cs.f(cs.t);requestAnimationFrame(loop);return}}acc+=dt;let n=0;while(acc>16.67&&n++<4){if(m)update();acc-=16.67}if(n>=4)acc=0;if(m)draw();requestAnimationFrame(loop)}
+const moving=()=>m?[P,...pl,...bx,...en]:[];
+function smoothDraw(a){const l=moving(),keep=l.map(o=>[o.x,o.y]);
+ for(const o of l)if(o.ox!=null&&Math.abs(o.x-o.ox)<24&&Math.abs(o.y-o.oy)<24){o.x=o.ox+(o.x-o.ox)*a;o.y=o.oy+(o.y-o.oy)*a}
+ draw();l.forEach((o,i)=>{o.x=keep[i][0];o.y=keep[i][1]})}
+function irisStep(dt){if(!iris)return;hole(cv.width/2,cv.height/2,380*Math.pow(1-iris,2));iris=Math.max(0,iris-dt/700)}
+function loop(ts){document.body.classList.toggle('hud',!!m&&!cs);document.body.classList.toggle('play',!!m);fit();const dt=Math.min(ts-last,100);last=ts;if(cs){cs.t+=dt/1000;acc=0;if(cs.t>=cs.d){const dn=cs.done;cs=null;dn&&dn()}else{cs.f(cs.t);irisStep(dt);requestAnimationFrame(loop);return}}acc+=dt;let n=0;while(acc>16.67&&n++<4){if(m){for(const o of moving()){o.ox=o.x;o.oy=o.y}update()}acc-=16.67}if(n>=4)acc=0;if(m){if(cs)draw();else smoothDraw(Math.max(0,Math.min(1,acc/16.67)));irisStep(dt)}requestAnimationFrame(loop)}
 requestAnimationFrame(loop);
 // ---------- Управление
 document.querySelectorAll('.b').forEach(b=>{const k=b.dataset.k;
@@ -900,7 +931,7 @@ function link(c){
   if(d.go){if(!m){PG.r=d.go.i;pgSave();begin(d.go.i,d.go.n)}return}
   if(d.exit!=null){fIn=null;fLap=d.exit;if(m&&d.exit>=lap){showLobby();msg('Друг вышел в лобби.')}else{fReady=false;lobby()}return}
   if(d.chat!=null){chatAdd('Друг',String(d.chat).slice(0,120));return}
-  other=d});
+  other=d;netPush(d)});
  c.on('close',()=>lost(c));c.on('error',()=>lost(c))}
 const newCode=()=>String(1000+Math.floor(Math.random()*9000));
 function mk(){if(typeof Peer=='undefined'){msg('Не загрузилась библиотека онлайна. Проверьте интернет.');return null}
