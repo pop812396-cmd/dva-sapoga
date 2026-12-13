@@ -779,7 +779,7 @@ function lvIntro(i){return t=>{const ti=LV[i].th,u=Math.min(1,t/3),bob=Math.abs(
 // ---------- Цикл
 let last=0,acc=0;
 let fk='';
-function fit(){const pl=!!m,k=pl+'|'+innerWidth+'|'+innerHeight;if(k==fk)return;fk=k;const w=$('wrap');
+function fit(){if(document.activeElement&&document.activeElement.id=='say')return;const pl=!!m,k=pl+'|'+innerWidth+'|'+innerHeight;if(k==fk)return;fk=k;const w=$('wrap');
  if(pl&&innerHeight>innerWidth)w.style.cssText=`left:0;top:0;right:auto;bottom:auto;width:${innerHeight}px;height:${innerWidth}px;transform-origin:0 0;transform:translateX(${innerWidth}px) rotate(90deg)`;else w.style.cssText=''}
 function loop(ts){document.body.classList.toggle('hud',!!m&&!cs);document.body.classList.toggle('play',!!m);fit();const dt=Math.min(ts-last,100);last=ts;if(cs){cs.t+=dt/1000;acc=0;if(cs.t>=cs.d){const dn=cs.done;cs=null;dn&&dn()}else{cs.f(cs.t);requestAnimationFrame(loop);return}}acc+=dt;let n=0;while(acc>16.67&&n++<4){if(m)update();acc-=16.67}if(n>=4)acc=0;if(m)draw();requestAnimationFrame(loop)}
 requestAnimationFrame(loop);
@@ -794,7 +794,7 @@ addEventListener('keydown',e=>{if(e.target.id=='say')return;
  if(km[e.key]){keys[km[e.key]]=1;e.preventDefault()}});
 addEventListener('keyup',e=>{if(km[e.key])keys[km[e.key]]=0});
 // ---------- Онлайн (PeerJS, соединение напрямую по коду комнаты)
-function begin(){$('menu').hidden=true;document.body.classList.toggle('net',!solo);try{document.documentElement.requestFullscreen().then(()=>screen.orientation.lock('landscape')).catch(()=>{})}catch(x){}lap=0;sw=Array(N+1).fill(0);other={lv:-1,x:0,y:0,f:1,h:0};const s=solo&&startLv!=null?Math.min(startLv,PG.u):Math.min(PG.r,PG.u,N-1);load(s)}
+function begin(){$('menu').hidden=true;document.body.classList.add('net');try{document.documentElement.requestFullscreen().then(()=>screen.orientation.lock('landscape')).catch(()=>{})}catch(x){}lap=0;sw=Array(N+1).fill(0);other={lv:-1,x:0,y:0,f:1,h:0};const s=solo&&startLv!=null?Math.min(startLv,PG.u):Math.min(PG.r,PG.u,N-1);load(s)}
 let hsk={};
 function link(c){conn=c;hsk={};
  c.on('open',()=>{msg('Подключились, сверяем сохранение...');c.send({hi:myId})});
@@ -820,11 +820,11 @@ function chatOpen(v){$('chat').hidden=!v;keys.l=keys.r=keys.j=0;
 function chatAdd(who,t){const d=document.createElement('div');d.textContent=who+': '+t;$('log').appendChild(d);
  while($('log').children.length>50)$('log').firstChild.remove();$('log').scrollTop=$('log').scrollHeight;
  if(who!='Я'&&$('chat').hidden){$('toast').textContent=d.textContent;$('cb').classList.add('new');beep(880,.05);clearTimeout(toastT);toastT=setTimeout(()=>$('toast').textContent='',4000)}}
-function chatSend(t){t=t.trim();if(!t||!conn||!conn.open)return;conn.send({chat:t});chatAdd('Я',t)}
+function chatSend(t){t=t.trim();if(!t)return;if(solo){chatAdd('Я',t);setTimeout(()=>chatAdd('Эхо',t),1500);return}if(!conn||!conn.open){chatAdd('Я','(не отправлено, нет связи с другом) '+t);return}conn.send({chat:t});chatAdd('Я',t)}
 function chatReset(){chatOpen(false);$('log').textContent='';$('toast').textContent='';$('cb').classList.remove('new');document.body.classList.remove('net')}
 function chatSubmit(){chatSend($('say').value);$('say').value=''}
-$('cb').onclick=()=>chatOpen($('chat').hidden);
-$('go').onclick=chatSubmit;
+$('cb').onpointerup=()=>chatOpen($('chat').hidden);
+$('go').onpointerup=chatSubmit;
 $('say').addEventListener('keydown',e=>{if(e.key=='Enter'&&!e.isComposing){e.preventDefault();if($('say').value.trim())chatSubmit();else chatOpen(false)}else if(e.key=='Escape')chatOpen(false)});
 $('mu').onclick=()=>{mute=!mute;$('mu').textContent=mute?'✕':'♪'};
 let startLv=null;
